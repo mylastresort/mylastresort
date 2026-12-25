@@ -7,8 +7,9 @@ its issue date underneath. No dependency on a third-party action and no
 grouping: one grid, in date order.
 
 GitHub strips CSS from READMEs, so a caption can only be pinned under an image
-with a table cell - image cell, caption cell, 6 per row. Each row is its own
-centred table so a short final row stays centred.
+with a table cell - image cell, caption cell, 4 per row. Each row is its own
+centred table so a short final row stays centred. The short caption keeps cells
+compact; the full badge name is in the hover title of the image and caption.
 
 A 404 (no such profile) or a profile with no badges is not a failure: the
 placeholder line is kept and the run succeeds.
@@ -31,9 +32,10 @@ from pathlib import Path
 USER = os.environ.get("CREDLY_USERNAME", "samy-tamim")
 API = "https://www.credly.com/users/{user}/badges.json"
 
-COLUMNS = 6
+COLUMNS = 4
 THUMB = 100
-CELL = THUMB + 36  # px around the badge; keeps captions off the next cell
+GAP = 72  # px of horizontal breathing room around each badge
+CELL = THUMB + GAP  # 4 cells + GitHub's cell padding fit within the README width
 PLACEHOLDER = "_Badges sync automatically after certification._"
 
 # Caption names: redundant suffixes dropped, then the width is capped.
@@ -129,7 +131,7 @@ def cells(badge: dict) -> tuple[str, str]:
     link = html.escape(f"https://www.credly.com/badges/{badge.get('id', '')}", quote=True)
     anchor = (
         f'<a href="{link}" title="{name}" target="_blank" rel="noopener noreferrer">'
-        f'<img src="{html.escape(image, quote=True)}" alt="{name}" '
+        f'<img src="{html.escape(image, quote=True)}" alt="{name}" title="{name}" '
         f'width="{THUMB}" height="{THUMB}"></a>'
     )
 
@@ -138,11 +140,11 @@ def cells(badge: dict) -> tuple[str, str]:
     expires = (badge.get("expires_at_date") or "")[:10]
     if expires:
         lines.append(f"exp. {expires}")
-    return anchor, "<sub>" + "<br>".join(lines) + "</sub>"
+    return anchor, f'<sub title="{name}">' + "<br>".join(lines) + "</sub>"
 
 
 def render(badges: list[dict]) -> str:
-    """One flat grid: 6 badges per row, one caption row under each image row."""
+    """One flat grid: 4 badges per row, one caption row under each image row."""
     if not badges:
         return PLACEHOLDER
 
@@ -150,7 +152,9 @@ def render(badges: list[dict]) -> str:
     for start in range(0, len(badges), COLUMNS):
         row = [cells(badge) for badge in badges[start:start + COLUMNS]]
         images = "".join(f'<td align="center" width="{CELL}">{a}</td>' for a, _ in row)
-        captions = "".join(f'<td align="center">{c}</td>' for _, c in row)
+        captions = "".join(
+            f'<td align="center" width="{CELL}" nowrap>{c}</td>' for _, c in row
+        )
         blocks += [
             '<table align="center">',
             f"<tr>{images}</tr>",
