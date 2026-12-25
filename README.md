@@ -16,8 +16,8 @@ Data & AI Specialization · Level **21.25 / 21**
 
 <!-- CREDLY-BADGES:START -->
 <table align="center">
-<tr><td align="center" width="136"><a href="https://www.credly.com/badges/3dbd91ed-4690-4f72-b801-62e4333bfea1" title="Prompt Design in Vertex AI Skill Badge" target="_blank" rel="noopener noreferrer"><img src="https://images.credly.com/size/100x100/images/cef82b2e-970a-4318-8e59-c3e26b7f5c19/image.png" alt="Prompt Design in Vertex AI Skill Badge" width="100" height="100"></a></td></tr>
-<tr><td align="center"><sub>Prompt Design in Vertex AI<br>─<br>Issued 2026-11-22</sub></td></tr>
+<tr><td align="center" width="136"><a href="https://www.credly.com/badges/b0107895-6e00-49a9-bd79-4754a5b414df" title="Implement Load Balancing on Compute Engine Skill Badge" target="_blank" rel="noopener noreferrer"><img src="https://images.credly.com/size/100x100/images/eea11cba-2a98-4bbe-bad2-447878dd34a2/image.png" alt="Implement Load Balancing on Compute Engine Skill Badge" width="100" height="100"></a></td><td align="center" width="136"><a href="https://www.credly.com/badges/3dbd91ed-4690-4f72-b801-62e4333bfea1" title="Prompt Design in Vertex AI Skill Badge" target="_blank" rel="noopener noreferrer"><img src="https://images.credly.com/size/100x100/images/cef82b2e-970a-4318-8e59-c3e26b7f5c19/image.png" alt="Prompt Design in Vertex AI Skill Badge" width="100" height="100"></a></td></tr>
+<tr><td align="center"><sub>Implement Load Balancing on C…<br>─<br>Issued 2026-12-25</sub></td><td align="center"><sub>Prompt Design in Vertex AI<br>─<br>Issued 2026-11-22</sub></td></tr>
 </table>
 <!-- CREDLY-BADGES:END -->
 
