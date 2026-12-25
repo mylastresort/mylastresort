@@ -3,13 +3,13 @@
 
 One JSON request to https://www.credly.com/users/<user>/badges.json, newest
 first, expired badges dropped, each badge linked to its verification page with
-its issue date underneath. No dependency on a third-party action and no
-grouping: one grid, in date order.
+its issue date underneath. No dependency on a third-party action or grouping:
+one centred row, in date order.
 
-GitHub strips CSS from READMEs, so a caption can only be pinned under an image
-with a table cell - image cell, caption cell, 4 per row. Each row is its own
-centred table so a short final row stays centred. The short caption keeps cells
-compact; the full badge name is in the hover title of the image and caption.
+Badges use the same three-non-breaking-space gap as the stack icons, one
+nowrap span each so every badge is THUMB px wide and its caption stays under
+it. Captions are short enough to fit that width; the full badge name is in the
+hover title of the image and caption.
 
 A 404 (no such profile) or a profile with no badges is not a failure: the
 placeholder line is kept and the run succeeds.
@@ -32,15 +32,13 @@ from pathlib import Path
 USER = os.environ.get("CREDLY_USERNAME", "samy-tamim")
 API = "https://www.credly.com/users/{user}/badges.json"
 
-COLUMNS = 4
 THUMB = 100
-GAP = 72  # px of horizontal breathing room around each badge
-CELL = THUMB + GAP  # 4 cells + GitHub's cell padding fit within the README width
+SPACER = "&nbsp;&nbsp;&nbsp;"  # same gap as the stack icon row
 PLACEHOLDER = "_Badges sync automatically after certification._"
 
-# Caption names: redundant suffixes dropped, then the width is capped.
+# Caption names: redundant suffixes dropped, then capped to fit THUMB px.
 NAME_SUFFIXES = (" Skill Badge", " Badge", " Certification")
-NAME_MAX = 30
+NAME_MAX = 12
 
 START = "<!-- CREDLY-BADGES:START -->"
 END = "<!-- CREDLY-BADGES:END -->"
@@ -119,8 +117,8 @@ def short_name(full: str) -> str:
     return name
 
 
-def cells(badge: dict) -> tuple[str, str]:
-    """The anchor for one badge and the caption that goes under it."""
+def badge_html(badge: dict) -> str:
+    """One THUMB-px badge unit: link, image, and short caption under it."""
     template = badge.get("badge_template") or {}
     full = template.get("name") or "Badge"
     name = html.escape(full, quote=True)
@@ -129,40 +127,26 @@ def cells(badge: dict) -> tuple[str, str]:
         "images.credly.com/images/", f"images.credly.com/size/{THUMB}x{THUMB}/images/"
     )
     link = html.escape(f"https://www.credly.com/badges/{badge.get('id', '')}", quote=True)
-    anchor = (
-        f'<a href="{link}" title="{name}" target="_blank" rel="noopener noreferrer">'
-        f'<img src="{html.escape(image, quote=True)}" alt="{name}" title="{name}" '
-        f'width="{THUMB}" height="{THUMB}"></a>'
-    )
 
     issued = (badge.get("issued_at_date") or "")[:10]
-    lines = [short, "─", f"Issued {issued}" if issued else "—"]
+    lines = [short, "─", issued or "—"]
     expires = (badge.get("expires_at_date") or "")[:10]
     if expires:
         lines.append(f"exp. {expires}")
-    return anchor, f'<sub title="{name}">' + "<br>".join(lines) + "</sub>"
+    return (
+        f'<span nowrap><a href="{link}" title="{name}" '
+        f'target="_blank" rel="noopener noreferrer">'
+        f'<img src="{html.escape(image, quote=True)}" alt="{name}" title="{name}" '
+        f'width="{THUMB}" height="{THUMB}"><br>'
+        f'<sub title="{name}">' + "<br>".join(lines) + "</sub></a></span>"
+    )
 
 
 def render(badges: list[dict]) -> str:
-    """One flat grid: 4 badges per row, one caption row under each image row."""
+    """One centred row of equally wide badges, separated like the stack icons."""
     if not badges:
         return PLACEHOLDER
-
-    blocks = []
-    for start in range(0, len(badges), COLUMNS):
-        row = [cells(badge) for badge in badges[start:start + COLUMNS]]
-        images = "".join(f'<td align="center" width="{CELL}">{a}</td>' for a, _ in row)
-        captions = "".join(
-            f'<td align="center" width="{CELL}" nowrap>{c}</td>' for _, c in row
-        )
-        blocks += [
-            '<table align="center">',
-            f"<tr>{images}</tr>",
-            f"<tr>{captions}</tr>",
-            "</table>",
-            "",
-        ]
-    return "\n".join(blocks).rstrip()
+    return f'<p align="center">{SPACER.join(badge_html(b) for b in badges)}</p>'
 
 
 def write(readme: Path, section: str) -> bool:

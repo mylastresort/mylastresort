@@ -1,7 +1,7 @@
 name: Update Credly Certifications
 
 # Reads the public Credly profile JSON and writes every badge into the README's
-# certifications grid: newest first, expired badges dropped, each badge linked
+# certifications row: newest first, expired badges dropped, each badge linked
 # to its verification page with its issue date underneath.
 #
 # A missing profile (404) or an empty profile keeps the placeholder line and
