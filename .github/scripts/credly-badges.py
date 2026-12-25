@@ -6,10 +6,13 @@ first, expired badges dropped, each badge linked to its verification page with
 its issue date underneath. No dependency on a third-party action or grouping:
 one centred row, in date order.
 
-Badges use the same three-non-breaking-space gap as the stack icons, one
-nowrap span each so every badge is THUMB px wide and its caption stays under
-it. Captions are short enough to fit that width; the full badge name is in the
-hover title of the image and caption.
+GitHub strips CSS from READMEs and a <br> inside inline content breaks the
+whole line, so a caption cannot be pinned under an inline image with HTML. Each
+badge is therefore rendered as one SVG (the Credly image with the caption drawn
+under it) in assets/certifications/, and the README shows those SVGs exactly
+like the stack icons: the same width, the same three-non-breaking-space gap.
+The short caption keeps every SVG the same width; the full badge name is in
+the hover title of the image and its link.
 
 A 404 (no such profile) or a profile with no badges is not a failure: the
 placeholder line is kept and the run succeeds.
@@ -19,9 +22,11 @@ Usage: credly-badges.py [README_PATH]      user from CREDLY_USERNAME
 """
 
 import argparse
+import base64
 import html
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -34,26 +39,31 @@ API = "https://www.credly.com/users/{user}/badges.json"
 
 THUMB = 100
 SPACER = "&nbsp;&nbsp;&nbsp;"  # same gap as the stack icon row
+ASSETS = Path("assets/certifications")
+CAPTION_GAP = 6  # px between the badge image and its caption
+LINE = 13  # px caption line height
+FONT = 11
 PLACEHOLDER = "_Badges sync automatically after certification._"
+IMAGES: dict[str, str] = {}  # badge image URL -> base64 PNG, fetched once per run
 
 # Caption names: redundant suffixes dropped, then capped to fit THUMB px.
 NAME_SUFFIXES = (" Skill Badge", " Badge", " Certification")
-NAME_MAX = 12
+NAME_MAX = 14
 
 START = "<!-- CREDLY-BADGES:START -->"
 END = "<!-- CREDLY-BADGES:END -->"
 
 
-def fetch(url: str, attempts: int = 3) -> dict:
-    """GET the JSON API, retrying transient failures but not a wrong username."""
+def get(url: str, accept: str, attempts: int = 3) -> bytes:
+    """GET a URL, retrying transient failures but not a wrong username."""
     request = urllib.request.Request(
         url,
-        headers={"Accept": "application/json", "User-Agent": "credly-badges-readme"},
+        headers={"Accept": accept, "User-Agent": "credly-badges-readme"},
     )
     for attempt in range(1, attempts + 1):
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return response.read()
         except urllib.error.HTTPError as error:
             if 400 <= error.code < 500 and error.code != 429:
                 raise
@@ -64,6 +74,11 @@ def fetch(url: str, attempts: int = 3) -> dict:
                 raise
         time.sleep(5 * attempt)
     raise SystemExit("unreachable")  # pragma: no cover
+
+
+def fetch(url: str) -> dict:
+    """GET the JSON API."""
+    return json.loads(get(url, "application/json").decode("utf-8"))
 
 
 def fetch_badges(user: str) -> list[dict]:
@@ -117,36 +132,104 @@ def short_name(full: str) -> str:
     return name
 
 
-def badge_html(badge: dict) -> str:
-    """One THUMB-px badge unit: link, image, and short caption under it."""
+def slug(badge: dict) -> str:
+    """Stable, URL-safe file name for one badge."""
     template = badge.get("badge_template") or {}
-    full = template.get("name") or "Badge"
-    name = html.escape(full, quote=True)
-    short = html.escape(short_name(full))
-    image = (template.get("image_url") or "").replace(
-        "images.credly.com/images/", f"images.credly.com/size/{THUMB}x{THUMB}/images/"
-    )
-    link = html.escape(f"https://www.credly.com/badges/{badge.get('id', '')}", quote=True)
+    name = re.sub(r"[^a-z0-9]+", "-", (template.get("name") or "").lower()).strip("-")
+    if name:
+        return name[:48].rsplit("-", 1)[0] or name[:48]
+    return str(badge.get("id") or "badge")
 
+
+def caption(badge: dict) -> list[str]:
+    """The caption lines under one badge: short name, rule, dates."""
+    template = badge.get("badge_template") or {}
     issued = (badge.get("issued_at_date") or "")[:10]
-    lines = [short, "─", issued or "—"]
+    lines = [short_name(template.get("name") or "Badge"), "─", issued or "—"]
     expires = (badge.get("expires_at_date") or "")[:10]
     if expires:
         lines.append(f"exp. {expires}")
+    return lines
+
+
+def badge_svg(badge: dict, image: str, lines: list[str]) -> str:
+    """The Credly image with its caption drawn underneath, as one SVG."""
+    full = (badge.get("badge_template") or {}).get("name") or "Badge"
+    height = THUMB + CAPTION_GAP + LINE * len(lines)
+    text = "".join(
+        f'<text x="{THUMB // 2}" y="{THUMB + CAPTION_GAP + LINE * (index + 1) - 3}">'
+        f"{html.escape(line, quote=False)}</text>"
+        for index, line in enumerate(lines)
+    )
     return (
-        f'<span nowrap><a href="{link}" title="{name}" '
-        f'target="_blank" rel="noopener noreferrer">'
-        f'<img src="{html.escape(image, quote=True)}" alt="{name}" title="{name}" '
-        f'width="{THUMB}" height="{THUMB}"><br>'
-        f'<sub title="{name}">' + "<br>".join(lines) + "</sub></a></span>"
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{THUMB}" height="{height}" '
+        f'viewBox="0 0 {THUMB} {height}" role="img" '
+        f'aria-label="{html.escape(full, quote=True)}">\n'
+        "  <style>\n"
+        "    text { fill: #57606A; font-family: -apple-system, BlinkMacSystemFont, "
+        "'Segoe UI', Helvetica, Arial, sans-serif; font-size: "
+        f"{FONT}px; text-anchor: middle; }}\n"
+        "    @media (prefers-color-scheme: dark) {\n"
+        "      text { fill: #8B949E; }\n"
+        "    }\n"
+        "  </style>\n"
+        f'  <image width="{THUMB}" height="{THUMB}" href="data:image/png;base64,{image}"/>\n'
+        f"  {text}\n"
+        "</svg>\n"
     )
 
 
-def render(badges: list[dict]) -> str:
-    """One centred row of equally wide badges, separated like the stack icons."""
-    if not badges:
-        return PLACEHOLDER
-    return f'<p align="center">{SPACER.join(badge_html(b) for b in badges)}</p>'
+def badge_html(badge: dict, slug: str, height: int) -> str:
+    """The README markup for one badge: its SVG, linked, with a hover title."""
+    full = (badge.get("badge_template") or {}).get("name") or "Badge"
+    name = html.escape(full, quote=True)
+    link = html.escape(f"https://www.credly.com/badges/{badge.get('id', '')}", quote=True)
+    source = html.escape(f"{ASSETS.as_posix()}/{slug}.svg", quote=True)
+    return (
+        f'<a href="{link}" title="{name}" target="_blank" rel="noopener noreferrer">'
+        f'<img src="{source}" alt="{name}" title="{name}" '
+        f'width="{THUMB}" height="{height}"></a>'
+    )
+
+
+def render(badges: list[dict], assets: Path) -> tuple[str, bool]:
+    """The README row and whether any badge SVG in the assets folder changed.
+
+    SVGs that are no longer shown are deleted, so the folder never keeps
+    badges that expired or were removed from the profile.
+    """
+    units, wanted, used, changed = [], set(), set(), False
+    for badge in badges:
+        name = slug(badge)
+        unique = name
+        counter = 2
+        while unique in used:
+            unique = f"{name}-{counter}"
+            counter += 1
+        used.add(unique)
+
+        url = (badge.get("badge_template") or {}).get("image_url")
+        if not url.startswith("https://images.credly.com/"):
+            raise SystemExit(f"ERROR: refusing to fetch {url}")
+        if url not in IMAGES:
+            IMAGES[url] = base64.b64encode(get(url, "image/png")).decode("ascii")
+        lines = caption(badge)
+        svg = badge_svg(badge, IMAGES[url], lines)
+
+        path = assets / f"{unique}.svg"
+        wanted.add(path)
+        if not path.exists() or path.read_text(encoding="utf-8") != svg:
+            path.write_text(svg, encoding="utf-8")
+            changed = True
+        units.append(badge_html(badge, unique, THUMB + CAPTION_GAP + LINE * len(lines)))
+
+    for stale in assets.glob("*.svg"):
+        if stale not in wanted:
+            stale.unlink()
+            changed = True
+    if not units:
+        return PLACEHOLDER, changed
+    return f'<p align="center">{SPACER.join(units)}</p>', changed
 
 
 def write(readme: Path, section: str) -> bool:
@@ -184,16 +267,15 @@ def main() -> int:
             print(f"Credly user '{args.user}' has no public badge JSON (404).")
 
     shown = select(badges, date.today())
-    if not shown:
-        print(f"No badges to show ({len(badges)} on the profile). Placeholder kept.")
-        changed = write(readme, PLACEHOLDER)
-    else:
-        changed = write(readme, render(shown))
-        print(
-            f"Wrote {len(shown)} badge(s) to {readme}."
-            if changed
-            else f"{readme} already up to date ({len(shown)} badge(s))."
-        )
+    assets = readme.parent / ASSETS
+    assets.mkdir(parents=True, exist_ok=True)
+    section, assets_changed = render(shown, assets)
+    changed = write(readme, section) or assets_changed
+    print(
+        f"Wrote {len(shown)} badge(s) to {readme}."
+        if changed
+        else f"{readme} already up to date ({len(shown)} badge(s))."
+    )
 
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
